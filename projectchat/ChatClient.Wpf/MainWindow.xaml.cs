@@ -8,7 +8,7 @@ namespace ChatClient.Wpf;
 public record ChatMessageDto(string Sender, string Text, DateTimeOffset SentAt);
 public partial class MainWindow : Window
 {
-    private const string HubUrl = "http://localhost:5182/hubs/cha";
+    private const string HubUrl = "http://localhost:5182/hubs/chat";
     private readonly HubConnection _connection;
     private readonly ObservableCollection<string> _messages = new();
     
@@ -18,7 +18,18 @@ public partial class MainWindow : Window
         MessagesList.ItemsSource = _messages;
 
         _connection = new HubConnectionBuilder().WithUrl(HubUrl).WithAutomaticReconnect().Build();
-        _connection.On<ChatMessageDto>("RecieveMessage", HandleIncomingMessages);
+        _connection.On<ChatMessageDto>("ReceiveMessage", HandleIncomingMessages);
+
+        _connection.On<List<ChatMessageDto>>("ReceiveHistory", history =>
+    {
+        Dispatcher.Invoke(() =>
+            {
+                foreach (var msg in history)
+                 {
+                 _messages.Add(FormatMessage(msg));
+                 }
+            });
+    });
 
         Loaded += MainWindow_Loaded;
     }
@@ -36,7 +47,7 @@ public partial class MainWindow : Window
             StatusText.Text = $"Ошибка подключения : {ex.Message}";
         }
     }
-    private async void HandleIncomingMessages(ChatMessageDto message)
+    private void HandleIncomingMessages(ChatMessageDto message)
     {
         var localtime = message.SentAt.ToLocalTime();
         var line = $"[{localtime:HH:mm:ss} {message.Sender}: {message.Text}]";
@@ -46,7 +57,7 @@ public partial class MainWindow : Window
     private async Task SendCurrentMessageAsync()
     {
         var text = MessageBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(text) == true || _connection.State != HubConnectionState.Connected)
+        if (string.IsNullOrWhiteSpace(text)  || _connection.State != HubConnectionState.Connected)
         {
             return;
         }
@@ -67,5 +78,13 @@ public partial class MainWindow : Window
             await SendCurrentMessageAsync();
         }
     }
+
+    private static string FormatMessage(ChatMessageDto msg)
+{
+    var localTime = msg.SentAt.ToLocalTime();
+    return $"[ История {localTime:HH:mm:ss}] {msg.Sender}: {msg.Text}";
+}
+
+
 
 }
