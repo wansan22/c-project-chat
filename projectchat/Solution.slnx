@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/ChatServer.Tests/ChatServer.Tests.csproj" />
+  </Folder>
   <Project Path="ChatClient.Wpf/ChatClient.Wpf.csproj" />
   <Project Path="ChatServer/ChatServer.csproj" />
 </Solution>
