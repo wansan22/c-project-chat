@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\ChatServer\ChatServer.csproj" />
+    <ProjectReference Include="..\..\chatshared\ChatShared.csproj" />
   </ItemGroup>
 
 </Project>
