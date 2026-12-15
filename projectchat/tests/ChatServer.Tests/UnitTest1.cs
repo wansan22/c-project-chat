@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.SignalR;
+using ChatShared;
 
 namespace ChatServer.Tests;
 
@@ -49,7 +50,7 @@ public class HistoryStoreTests
     {
         var store = new HistoryStore();
         var recent = store.GetRecent();
-        Assert.Equal(0, recent.Count);
+        Assert.Empty(recent);
     }
     [Fact]
     public void SendMessageValid()
@@ -58,7 +59,7 @@ public class HistoryStoreTests
         ChatHub H = new ChatHub(x);
         H.SendMessage("Kirill","message");
         var y = x.GetRecent();
-        Assert.Equal(1,y.Count);
+        Assert.Single(y);
     }
     [Fact]
     public void bordefof10()

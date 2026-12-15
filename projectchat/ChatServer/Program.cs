@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.SignalR;
+using ChatShared;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSignalR();
@@ -9,7 +10,6 @@ app.MapHub<ChatHub>("hubs/chat");
 
 app.Run();
 
-public record ChatMessageDto(string Sender, string Text, DateTimeOffset SentAt);
 public class ChatHub : Hub
 {
     private readonly HistoryStore _history;
