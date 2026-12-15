@@ -2,10 +2,9 @@
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.AspNetCore.SignalR.Client;
+using ChatShared;
 
 namespace ChatClient.Wpf;
-
-public record ChatMessageDto(string Sender, string Text, DateTimeOffset SentAt);
 
 public partial class MainWindow : Window
 {
