@@ -13,9 +13,12 @@ public class ChatHub : Hub
     public override async Task OnConnectedAsync()
     {
         IReadOnlyList<ChatMessageDto> history = await _messageStore.GetRecentAsync();
-        await Clients.Caller.SendAsync("ReceiveHistory", history);
+        await Clients.Caller.SendAsync(ChatMethods.ReceiveHistory, history);
         await base.OnConnectedAsync(); 
     }
+
+
+    [HubMethodName(ChatMethods.SendMessage)]
     public async Task SendMessage(string sender, string text)
     {
         if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(sender))
@@ -28,7 +31,7 @@ public class ChatHub : Hub
         ChatMessageDto message = new ChatMessageDto( cleansender, text.Trim(), sentAt ) ;
 
         await _messageStore.AddAsync(message);
-        await Clients.All.SendAsync("ReceiveMessage", message);
+        await Clients.All.SendAsync(ChatMethods.ReceiveMessage, message);
     
     }
 }

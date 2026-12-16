@@ -3,100 +3,147 @@ using System.Windows;
 using System.Windows.Input;
 using Microsoft.AspNetCore.SignalR.Client;
 using ChatShared;
+using System.Linq;
 
 namespace ChatClient.Wpf;
 
 public partial class MainWindow : Window
 {
-    private const string HubUrl = "http://localhost:5182/hubs/chat";
     private readonly HubConnection _connection;
     private readonly ObservableCollection<ChatDisplayItem> _messages = new();
-
-    public sealed record ChatDisplayItem(string Prefix, string Text);
 
     public MainWindow()
     {
         InitializeComponent();
         MessagesList.ItemsSource = _messages;
 
-        _connection = new HubConnectionBuilder()
-            .WithUrl(HubUrl)
+        _connection = CreateHubConnection();
+        Loaded += MainWindow_Loaded;
+        Closed += MainWindow_Closed;
+    }
+
+    private HubConnection CreateHubConnection()
+    {
+        HubConnection connection = new HubConnectionBuilder()
+            .WithUrl(ChatMethods.HubUrl)
             .WithAutomaticReconnect()
             .Build();
 
-        _connection.On<ChatMessageDto>("ReceiveMessage", HandleIncomingMessage);
-        _connection.On<List<ChatMessageDto>>("ReceiveHistory", HandleIncomingHistory);
+        connection.On<ChatMessageDto>(ChatMethods.ReceiveMessage, HandleIncomingMessage);
+        connection.On<List<ChatMessageDto>>(ChatMethods.ReceiveHistory, HandleIncomingHistory);
 
-        Loaded += MainWindow_Loaded;
+    connection.Reconnecting += _ =>
+    {
+        Dispatcher.InvokeAsync(() => SetConnectedState("Переподключение...", isEnabled: false));
+        return Task.CompletedTask;
+    };
+
+    connection.Reconnected +=  _ =>
+    {
+        Dispatcher.InvokeAsync(() => SetConnectedState("Подключено", isEnabled: true));
+        return Task.CompletedTask;
+    };
+
+    connection.Closed += _ =>
+    {
+        Dispatcher.InvokeAsync(() => SetConnectedState("Отключено от сервера", isEnabled: false));
+        return Task.CompletedTask;
+
+    };
+
+    return connection;
+    
     }
-
+    
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         try
-        {
-            await _connection.StartAsync();
-            StatusText.Text = "Подключено";
-            SendButton.IsEnabled = true;
-        }
-        catch (Exception ex)
-        {
-            StatusText.Text = $"Ошибка подключения : {ex.Message}";
-        }
+    {
+        await _connection.StartAsync();
+        SetConnectedState("Подключено", isEnabled: true);
     }
-
+    catch (Exception ex)
+    {
+        SetConnectedState($"Ошибка подключения: {ex.Message}", isEnabled: false);
+    }
+    }
+    private async void MainWindow_Closed(object? sender, EventArgs e)
+    {
+        await _connection.DisposeAsync();
+    }
+    private void SetConnectedState(string status, bool isEnabled)
+    {
+        StatusText.Text = status;
+        SendButton.IsEnabled = isEnabled;
+    }
     private void HandleIncomingMessage(ChatMessageDto message)
     {
-        Dispatcher.Invoke(() =>
-        {
-            var item = FormatMessage(message, isHistory: false);
-            _messages.Add(item);
-            MessagesList.ScrollIntoView(item);
-        });
+        ChatDisplayItem item = ChatDisplayItem.FromDto(message, isHistory: false);
+        Dispatcher.Invoke(() => AppendMessageToUi(item));
+    }
+    private void AppendMessageToUi(ChatDisplayItem item)
+    {
+        _messages.Add(item);
+        MessagesList.ScrollIntoView(item);
     }
 
     private void HandleIncomingHistory(List<ChatMessageDto> history)
     {
-        Dispatcher.Invoke(() =>
+        List<ChatDisplayItem> items = history
+        .Select(msg => ChatDisplayItem.FromDto(msg, isHistory: true))
+        .ToList();
+        Dispatcher.Invoke(() => AppendHistoryToUi(items));
+    }
+    private void AppendHistoryToUi(List<ChatDisplayItem> items)
+    {
+        _messages.Clear();
+        foreach (ChatDisplayItem item in items)
         {
-            ChatDisplayItem? lastItem = null;
-            foreach (var msg in history)
-            {
-                lastItem = FormatMessage(msg, isHistory: true);
-                _messages.Add(lastItem);
-            }
+            _messages.Add(item);
+        }
 
-            if (lastItem is not null)
-            {
-                MessagesList.ScrollIntoView(lastItem);
-            }
-        });
+        if (items.Count > 0)
+        {
+            MessagesList.ScrollIntoView(items[^1]);
+        }
     }
 
-    private static ChatDisplayItem FormatMessage(ChatMessageDto msg, bool isHistory)
-    {
-        var localTime = msg.SentAt.ToLocalTime();
-        var prefix = isHistory
-            ? $"[ История {localTime:HH:mm:ss} {msg.Sender}]"
-            : $"[{localTime:HH:mm:ss} {msg.Sender}]";
+    private bool IsConnected() => _connection.State == HubConnectionState.Connected;
 
-        return new ChatDisplayItem(prefix, msg.Text);
+    private bool TryGetMessageInput(out string sender, out string text)
+    {
+        sender = SenderBox.Text.Trim();
+        text = MessageBox.Text.Trim();
+
+        return !string.IsNullOrWhiteSpace(sender) && !string.IsNullOrWhiteSpace(text);
     }
 
     private async Task SendCurrentMessageAsync()
     {
-        var text = MessageBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(text) || _connection.State != HubConnectionState.Connected)
+        if ( !IsConnected() )
+        {
+            StatusText.Text = "Нет подключения к серверу";
+            return;
+        }
+        if ( !TryGetMessageInput(out string sender, out string text))
         {
             return;
         }
-
-        MessageBox.Clear();
-        await _connection.InvokeAsync("SendMessage", SenderBox.Text, text);
+        
+        try 
+        {
+            await _connection.InvokeAsync(ChatMethods.SendMessage, sender, text);
+            MessageBox.Clear();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Не удалось отправить сообщение: {ex.Message}";
+        }
     }
 
     private async void SendButton_Click(object sender, RoutedEventArgs e)
     {
-        await SendCurrentMessageAsync();
+        await SendCurrentMessageAsync(); 
     }
 
     private async void MessageBox_PreviewKeyDown(object sender, KeyEventArgs e)
