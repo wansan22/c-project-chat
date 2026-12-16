@@ -1,6 +1,6 @@
 using ChatShared;
 
-namespace ChatClient.Wpf;
+namespace ChatShared;
 
 public sealed record ChatDisplayItem(string Prefix, string Text)
 {
